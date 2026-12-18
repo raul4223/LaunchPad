@@ -28,7 +28,8 @@ enum WallpaperRenderer {
 
     /// Arquivo do papel de parede: imagem → ImageIO; vídeo → 1º quadro pelo AVFoundation;
     /// sem leitura (vídeo de app de terceiros, em contêiner protegido) → captura da janela do papel de parede.
-    nonisolated static func prepare(url: URL?, displayID: CGDirectDisplayID, size: CGSize, scale: CGFloat, blur: Bool) async -> WallpaperOutcome {
+    nonisolated static func prepare(url: URL?, displayID: CGDirectDisplayID, size: CGSize, scale: CGFloat, blur: Bool,
+                                    allowCapture: Bool = true) async -> WallpaperOutcome {
         let pixelSize = outputPixels(size: size, scale: scale, blur: blur)
         if let url {
             if let image = loadImage(url: url, maxPixel: max(pixelSize.width, pixelSize.height) * 2),
@@ -40,6 +41,7 @@ enum WallpaperRenderer {
                 return .ready(out, .video)
             }
         }
+        guard allowCapture else { return .unavailable }
         guard CGPreflightScreenCaptureAccess() else { return .needsScreenCapture }
         if let shot = await captureWallpaperWindow(displayID: displayID, pixels: CGSize(width: size.width * scale, height: size.height * scale)),
            let out = render(image: shot, pixels: pixelSize, blur: blur, outputScale: blur ? min(scale, 1) : scale) {
@@ -53,6 +55,24 @@ enum WallpaperRenderer {
         let pixels = outputPixels(size: size, scale: scale, blur: blur)
         guard let image = loadImage(url: url, maxPixel: max(pixels.width, pixels.height) * 2) else { return nil }
         return render(image: image, pixels: pixels, blur: blur, outputScale: blur ? min(scale, 1) : scale)
+    }
+
+    /// Imagem escolhida pelo usuário: lê a foto (ou o 1º quadro de um vídeo) e grava uma cópia JPEG em `destination`,
+    /// limitada a `maxPixel`. Assim o fundo não depende do arquivo original nem de permissão nenhuma.
+    nonisolated static func importStill(from url: URL, to destination: URL, maxPixel: Int) async -> Bool {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        var still = loadImage(url: url, maxPixel: maxPixel)
+        if still == nil, isMovie(url) { still = await videoFrame(url: url, maxPixel: maxPixel) }
+        guard let still else { return false }
+        try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let temp = destination.deletingLastPathComponent().appendingPathComponent(".fundo-\(UUID().uuidString).jpg")
+        guard let dest = CGImageDestinationCreateWithURL(temp as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(dest, still, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { try? FileManager.default.removeItem(at: temp); return false }
+        _ = try? FileManager.default.removeItem(at: destination)
+        do { try FileManager.default.moveItem(at: temp, to: destination) } catch { return false }
+        return true
     }
 
     // MARK: Fontes

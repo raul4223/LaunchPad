@@ -279,6 +279,25 @@ enum SelfTest {
         model.settings.blurWallpaper = false
         check("original não escurece por padrão", model.settings.effectiveBackgroundDim == 0)
 
+        // imagem escolhida: importa (cópia JPEG) e prepara desfocada, sem captura nem permissão
+        let imported = outDir.appendingPathComponent("fundo-personalizado.jpg")
+        var importOK = false
+        let importDone = Task { importOK = await WallpaperRenderer.importStill(from: fixture, to: imported, maxPixel: 3024) }
+        let deadline = now() + 5
+        while now() < deadline, !FileManager.default.fileExists(atPath: imported.path) || !importOK { spin(0.05) }
+        _ = importDone
+        check("imagem escolhida é copiada para a pasta de dados", importOK && FileManager.default.fileExists(atPath: imported.path))
+        model.settings.backgroundChoice = .image
+        model.settings.customImagePath = imported.path
+        model.settings.blurCustomImage = true
+        check("imagem escolhida desfocada ganha véu padrão", model.settings.effectiveBackgroundDim == 0.26 && model.settings.backgroundImageBlurred)
+        if let blurred = WallpaperRenderer.render(url: imported, size: model.size, scale: 2, blur: true),
+           let sharp = WallpaperRenderer.render(url: imported, size: model.size, scale: 2, blur: false) {
+            check("imagem desfocada usa resolução menor que a nítida", blurred.width < sharp.width, "\(blurred.width) vs \(sharp.width)")
+        } else { check("imagem escolhida pode ser preparada", false) }
+        let missing = await_prepare(URL(fileURLWithPath: "/nao/existe.jpg"))
+        check("imagem escolhida que sumiu não tenta capturar a tela", missing == "unavailable", missing)
+
         // cor ou degradê: o fundo segue as cores escolhidas (vermelho à esquerda, azul à direita)
         model.settings.backgroundChoice = .custom
         model.settings.customBackground = CustomBackground(style: .linear, colors: ["#FF0000", "#0000FF"], angle: 0)
@@ -305,6 +324,23 @@ enum SelfTest {
         }
         model.settings = saved
         model.simulatedWallpaper = true
+    }
+
+    /// Roda `WallpaperRenderer.prepare` sem captura e devolve o resultado como texto.
+    static func await_prepare(_ url: URL) -> String {
+        var result = "pending"
+        let task = Task {
+            let outcome = await WallpaperRenderer.prepare(url: url, displayID: CGMainDisplayID(), size: CGSize(width: 100, height: 100), scale: 1, blur: true, allowCapture: false)
+            switch outcome {
+            case .ready: result = "ready"
+            case .needsScreenCapture: result = "needsScreenCapture"
+            case .unavailable: result = "unavailable"
+            }
+        }
+        let deadline = now() + 5
+        while now() < deadline, result == "pending" { spin(0.05) }
+        _ = task
+        return result
     }
 
     static func testLongLabels() {
@@ -1086,6 +1122,15 @@ enum SelfTest {
         let backgroundPopup = appearanceViews.compactMap { $0 as? NSPopUpButton }.first { $0.tag == 106 }
         check("fundo oferece as 3 opções (desfocado, original, cor/degradê)",
               backgroundPopup?.itemArray.compactMap { $0.representedObject as? String } == LauncherBackgroundChoice.allCases.map(\.rawValue))
+        let chooseButton = appearanceViews.compactMap { $0 as? NSButton }.first { $0.title == "Escolher imagem…" }
+        check("botão Escolher imagem oculto fora do modo imagem", chooseButton?.isHiddenOrHasHiddenAncestor == true)
+        controller.settings.backgroundChoice = .image
+        controller.saveSettings()
+        settings.refresh()
+        check("botão Escolher imagem visível no modo Imagem escolhida", chooseButton?.isHiddenOrHasHiddenAncestor == false)
+        controller.settings.backgroundChoice = .blurredWallpaper
+        controller.saveSettings()
+        settings.refresh()
         let wells = appearanceViews.compactMap { $0 as? NSColorWell }
         check("cores do degradê ocultas com papel de parede", !wells.isEmpty && wells.allSatisfy { $0.isHiddenOrHasHiddenAncestor })
         controller.settings.backgroundChoice = .custom

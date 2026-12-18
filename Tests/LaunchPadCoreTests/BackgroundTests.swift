@@ -69,3 +69,27 @@ struct BackgroundTests {
         #expect(!s.customBackground.rgbColors.isEmpty)
     }
 }
+
+@Suite("Fundo com imagem escolhida")
+struct CustomImageBackgroundTests {
+    @Test func imageChoiceRoundTrip() throws {
+        var s = LauncherSettings()
+        s.backgroundChoice = .image
+        s.customImagePath = "/tmp/fundo.jpg"
+        s.blurCustomImage = false
+        #expect(s.backgroundMode == .image && s.usesImageBackground && !s.backgroundImageBlurred)
+        #expect(s.effectiveBackgroundDim == 0)
+        s.blurCustomImage = true
+        #expect(s.backgroundImageBlurred && s.effectiveBackgroundDim == 0.26)
+        let back = try JSONDecoder().decode(LauncherSettings.self, from: JSONEncoder().encode(s))
+        #expect(back.backgroundChoice == .image && back.customImagePath == "/tmp/fundo.jpg" && back.blurCustomImage)
+    }
+
+    @Test func wallpaperBlurIndependentFromImageBlur() {
+        var s = LauncherSettings()
+        s.blurCustomImage = false
+        s.backgroundChoice = .blurredWallpaper
+        #expect(s.backgroundImageBlurred)
+        #expect(LauncherSettings().customImagePath == nil)
+    }
+}

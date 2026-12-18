@@ -153,14 +153,17 @@ final class LauncherModel {
     /// Prepara o papel de parede da tela (em segundo plano, com cache). `force` refaz a captura, usado ao fechar
     /// o launcher quando a imagem veio da captura da janela do papel de parede (papéis de parede em vídeo mudam).
     func updateDesktopWallpaper(for screen: NSScreen, force: Bool = false) {
-        guard settings.backgroundMode == .wallpaper else { return }
-        let url = NSWorkspace.shared.desktopImageURL(for: screen)
+        guard settings.usesImageBackground else { return }
+        let chosenImage = settings.backgroundMode == .image
+        let url: URL? = chosenImage
+            ? settings.customImagePath.map { URL(fileURLWithPath: $0) }
+            : NSWorkspace.shared.desktopImageURL(for: screen)
         let size = screen.frame.size
         let scale = screen.backingScaleFactor
-        let blur = settings.blurWallpaper
+        let blur = settings.backgroundImageBlurred
         let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
         let modified = url.flatMap { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 } ?? 0
-        let key = "\(url?.path ?? "-")|\(modified)|\(size)|\(scale)|\(blur)|\(displayID)"
+        let key = "\(chosenImage ? "img" : "wp")|\(url?.path ?? "-")|\(modified)|\(size)|\(scale)|\(blur)|\(displayID)"
         // Sem permissão de captura, só tenta de novo quando ela for concedida (antes repetia a cada abertura).
         let captureGranted = CGPreflightScreenCaptureAccess()
         if !force, wallpaperRequest == key, !(wallpaperStatus == .needsScreenCapture && captureGranted) { return }
@@ -174,7 +177,7 @@ final class LauncherModel {
         wallpaperTask?.cancel()
         wallpaperTask = Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
-                await WallpaperRenderer.prepare(url: url, displayID: displayID, size: size, scale: scale, blur: blur)
+                await WallpaperRenderer.prepare(url: url, displayID: displayID, size: size, scale: scale, blur: blur, allowCapture: !chosenImage)
             }.value
             guard !Task.isCancelled, let self, self.wallpaperRequest == key else { return }
             switch outcome {
@@ -196,7 +199,7 @@ final class LauncherModel {
 
     /// Ao fechar: um papel de parede capturado (vídeo de outro app) é recapturado para a próxima abertura.
     func refreshCapturedWallpaperIfNeeded(for screen: NSScreen) {
-        guard settings.backgroundMode == .wallpaper, wallpaperSource == .capture else { return }
+        guard settings.backgroundMode == .wallpaper, wallpaperSource == .capture else { return }   // imagem escolhida nunca é capturada
         updateDesktopWallpaper(for: screen, force: true)
     }
 

@@ -27,13 +27,15 @@ Em **Ajustes → Aparência → Fundo**:
 |---|---|
 | Papel de parede desfocado | O papel de parede atual do Mac, desfocado e levemente escurecido. |
 | Papel de parede original | O papel de parede exatamente como está. As pastas e arquivos da mesa **não** aparecem. |
+| Imagem escolhida | Uma foto ou um vídeo seu (do vídeo vale o 1º quadro), nítida ou desfocada. O app guarda uma cópia e não pede permissão nenhuma. |
 | Cor ou degradê | Cor sólida, degradê linear (com direção) ou radial, com 2 ou 3 cores. Há alguns prontos. |
 
 "Escurecer o fundo" ajusta o véu escuro em qualquer modo.
 
 Papéis de parede em **vídeo** de outros apps (por exemplo, os animados) ficam em pastas protegidas que o LaunchPad
 não pode ler. Nesse caso o app pede a permissão de **Gravação de Tela** e captura **só a janela do papel de parede**
-(nunca os ícones da mesa nem outras janelas). A imagem é atualizada cada vez que o launcher fecha.
+(nunca os ícones da mesa nem outras janelas). A imagem é atualizada cada vez que o launcher fecha e substitui a
+anterior (não acumula). Se preferir não dar essa permissão, use **Imagem escolhida** com uma cópia do vídeo ou um print dele.
 
 ## Compilar
 
@@ -63,6 +65,7 @@ LAUNCHPAD_DATA_DIR=/tmp/lp-data LAUNCHPAD_HOTKEY="ctrl+opt+shift+l" LAUNCHPAD_ST
   build/LaunchPad.app/Contents/MacOS/LaunchPad
 ```
 
+`LAUNCHPAD_STRESS_IMAGE="<arquivo>"` (ou `"<arquivo>|nitido"`) testa o fundo com imagem escolhida sem gravar os ajustes.
 `LAUNCHPAD_STRESS_MODE` aceita `fuzz`, `edit`, `folder`, `idle` e `hidden` (combináveis com vírgula).
 
 ## Estrutura

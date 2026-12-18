@@ -8,10 +8,11 @@ public enum LauncherSortMode: String, Codable, Sendable, CaseIterable {
 }
 public enum LauncherScreenChoice: String, Codable, Sendable, CaseIterable { case cursor, main, active, dock }
 /// Fundo do launcher. `wallpaper` usa o papel de parede do Mac (desfocado ou não, conforme `blurWallpaper`);
-/// `custom` usa uma cor sólida ou um degradê do próprio usuário (`customBackground`).
+/// `custom` usa uma cor sólida ou um degradê do próprio usuário (`customBackground`);
+/// `image` usa uma foto (ou um quadro de vídeo) escolhida pelo usuário, desfocada ou não (`blurCustomImage`).
 /// O antigo modo "glass" deixava a mesa (pastas e arquivos) aparecer por trás e é migrado para `wallpaper`.
 public enum LauncherBackgroundMode: String, Codable, Sendable, CaseIterable {
-    case wallpaper, custom
+    case wallpaper, custom, image
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = LauncherBackgroundMode(rawValue: raw) ?? .wallpaper
@@ -20,7 +21,7 @@ public enum LauncherBackgroundMode: String, Codable, Sendable, CaseIterable {
 
 /// Os três fundos oferecidos nos Ajustes.
 public enum LauncherBackgroundChoice: String, Sendable, CaseIterable {
-    case blurredWallpaper, wallpaper, custom
+    case blurredWallpaper, wallpaper, image, custom
 }
 
 public enum CustomBackgroundStyle: String, Codable, Sendable, CaseIterable { case solid, linear, radial }
@@ -128,6 +129,9 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
     public var sortFolders: Bool = false
     public var backgroundMode: LauncherBackgroundMode = .wallpaper
     public var customBackground = CustomBackground()
+    /// Cópia da imagem escolhida, guardada na pasta de dados do app (o original pode ser apagado ou movido).
+    public var customImagePath: String?
+    public var blurCustomImage: Bool = true
     /// Véu escuro sobre o fundo (0…0,7). `nil` = padrão do modo escolhido (`defaultDim`).
     public var backgroundDim: Double?
     public var hideDockWhileVisible: Bool = false
@@ -150,6 +154,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         get {
             switch backgroundMode {
             case .custom: return .custom
+            case .image: return .image
             case .wallpaper: return blurWallpaper ? .blurredWallpaper : .wallpaper
             }
         }
@@ -158,6 +163,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
             case .blurredWallpaper: backgroundMode = .wallpaper; blurWallpaper = true
             case .wallpaper: backgroundMode = .wallpaper; blurWallpaper = false
             case .custom: backgroundMode = .custom
+            case .image: backgroundMode = .image
             }
         }
     }
@@ -169,8 +175,13 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
     }
 
     public var effectiveBackgroundDim: Double {
-        min(0.7, max(0, backgroundDim ?? Self.defaultDim(for: backgroundChoice)))
+        let fallback = backgroundChoice == .image ? (blurCustomImage ? 0.26 : 0) : Self.defaultDim(for: backgroundChoice)
+        return min(0.7, max(0, backgroundDim ?? fallback))
     }
+
+    /// Fundo feito a partir de uma imagem (papel de parede do Mac ou imagem escolhida) e se é desfocado.
+    public var usesImageBackground: Bool { backgroundMode == .wallpaper || backgroundMode == .image }
+    public var backgroundImageBlurred: Bool { backgroundMode == .image ? blurCustomImage : blurWallpaper }
 
     public static let defaultsKey = "settings.v1"
 
@@ -188,7 +199,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         case dockPresenceVersion
         case hotKey, gridColumns, gridRows, closeOnEmptyClick, hideAppNames, hideFolderNames, showMenuBarIcon, showDockIcon, blurWallpaper
         case showHiddenAppsInSearch, displayMode, navigationMode, screenChoice, rememberPosition, rememberTimeoutSeconds
-        case sortMode, sortAscending, sortFolders, backgroundMode, customBackground, backgroundDim, hideDockWhileVisible, dockMenuMode
+        case sortMode, sortAscending, sortFolders, backgroundMode, customBackground, backgroundDim, customImagePath, blurCustomImage, hideDockWhileVisible, dockMenuMode
         case startAtLogin, logoStyle, iconAppearance, menuIconSymbol, additionalAppSources, sortOnOpen, onboardingDone
     }
 
@@ -218,6 +229,8 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         sortFolders = try c.decodeIfPresent(Bool.self, forKey: .sortFolders) ?? sortFolders
         backgroundMode = try c.decodeIfPresent(LauncherBackgroundMode.self, forKey: .backgroundMode) ?? backgroundMode
         customBackground = (try? c.decodeIfPresent(CustomBackground.self, forKey: .customBackground)) ?? customBackground
+        customImagePath = (try? c.decodeIfPresent(String.self, forKey: .customImagePath)).flatMap { $0 }
+        blurCustomImage = (try? c.decodeIfPresent(Bool.self, forKey: .blurCustomImage)).flatMap { $0 } ?? blurCustomImage
         backgroundDim = (try? c.decodeIfPresent(Double.self, forKey: .backgroundDim)).flatMap { $0 }.map { min(0.7, max(0, $0)) }
         hideDockWhileVisible = try c.decodeIfPresent(Bool.self, forKey: .hideDockWhileVisible) ?? hideDockWhileVisible
         dockMenuMode = try c.decodeIfPresent(LauncherDockMenuMode.self, forKey: .dockMenuMode) ?? dockMenuMode

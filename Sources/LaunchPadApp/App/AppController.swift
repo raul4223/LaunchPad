@@ -388,6 +388,25 @@ final class AppController {
         model.settings = settings
     }
 
+    /// Usa uma foto ou vídeo do usuário como fundo: guarda uma cópia (quadro estático) na pasta de dados.
+    func setBackgroundImage(from url: URL, completion: @escaping @MainActor (Bool) -> Void) {
+        let destination = dataDirectory.appendingPathComponent("fundo-personalizado.jpg")
+        let maxPixel = Int(NSScreen.screens.map { max($0.frame.width, $0.frame.height) * $0.backingScaleFactor }.max() ?? 3024)
+        Task { [weak self] in
+            let ok = await Task.detached(priority: .userInitiated) {
+                await WallpaperRenderer.importStill(from: url, to: destination, maxPixel: maxPixel)
+            }.value
+            guard let self else { return }
+            if ok {
+                self.settings.customImagePath = destination.path
+                self.settings.backgroundMode = .image
+                self.saveSettings()
+                self.windowController.root.updateAppearance()
+            }
+            completion(ok)
+        }
+    }
+
     func addAppSource(_ url: URL) {
         let path = url.standardizedFileURL.path
         guard FileManager.default.fileExists(atPath: path), !settings.additionalAppSources.contains(path) else { return }

@@ -64,7 +64,8 @@ struct Backdrop: View {
                 }
             }
             // véu escuro (spec 8: ~20–30% no desfocado); com "Reduzir transparência" o desfocado fica bem mais escuro
-            let dim = model.reduceTransparency && choice == .blurredWallpaper ? max(0.78, s.effectiveBackgroundDim) : s.effectiveBackgroundDim
+            let blurredImage = s.usesImageBackground && s.backgroundImageBlurred
+            let dim = model.reduceTransparency && blurredImage ? max(0.78, s.effectiveBackgroundDim) : s.effectiveBackgroundDim
             if dim > 0.001 { Color.black.opacity(dim) }
         }
         .frame(width: model.size.width, height: model.size.height)

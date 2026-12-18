@@ -42,6 +42,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     private let dimSlider = NSSlider()
     private var customRows: [NSView] = []
     private let customPreview = BackgroundPreviewView()
+    private let imagePreview = NSImageView()
+    private let imageName = NSTextField(labelWithString: "")
+    private var imageRows: [NSView] = []
+    private var blurImageBox: NSButton?
+    private var imagePreviewStamp: String?
     // Launcher
     private var timeoutRow: NSView?
     // Layout
@@ -325,6 +330,26 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         customPreview.heightAnchor.constraint(equalToConstant: 120).isActive = true
         customRows = [customPreview, style, colorsRow, angleRow, row("Prontos", control: presetStack)]
 
+        // Imagem escolhida
+        imagePreview.imageScaling = .scaleProportionallyUpOrDown
+        imagePreview.wantsLayer = true
+        imagePreview.layer?.cornerRadius = 8
+        imagePreview.layer?.masksToBounds = true
+        imagePreview.translatesAutoresizingMaskIntoConstraints = false
+        imagePreview.widthAnchor.constraint(equalToConstant: 184).isActive = true
+        imagePreview.heightAnchor.constraint(equalToConstant: 115).isActive = true
+        imageName.font = .systemFont(ofSize: 11)
+        imageName.textColor = .secondaryLabelColor
+        let choose = button("Escolher imagem…", action: #selector(chooseImage))
+        let imageInfo = NSStackView(views: [choose, imageName])
+        imageInfo.orientation = .vertical
+        imageInfo.alignment = .leading
+        let imageStack = NSStackView(views: [imagePreview, imageInfo])
+        imageStack.spacing = 14
+        let blurImage = checkbox("Desfocar a imagem", key: \.blurCustomImage)
+        blurImageBox = blurImage
+        imageRows = [imageStack, blurImage]
+
         // Escurecer
         dimSlider.minValue = 0
         dimSlider.maxValue = 0.7
@@ -343,8 +368,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
             section("Fundo do launcher", [
                 row("Fundo", control: popup(tag: 106, options: [("Papel de parede desfocado", LauncherBackgroundChoice.blurredWallpaper.rawValue),
                                                                 ("Papel de parede original", LauncherBackgroundChoice.wallpaper.rawValue),
+                                                                ("Imagem escolhida", LauncherBackgroundChoice.image.rawValue),
                                                                 ("Cor ou degradê", LauncherBackgroundChoice.custom.rawValue)])),
                 wallpaperNote, permission]
+                + imageRows
                 + customRows
                 + [row("Escurecer o fundo", control: dimStack)]),
             section("Nomes", [
@@ -400,6 +427,31 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         app.settings.backgroundDim = nil
         app.saveSettings()
         refresh()
+    }
+
+    @objc private func chooseImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image, .movie]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Usar como fundo"
+        panel.message = "Escolha uma foto ou um vídeo (do vídeo, é usado o primeiro quadro)."
+        panel.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated {
+                guard response == .OK, let url = panel.url, let self else { return }
+                self.imageName.stringValue = "Preparando…"
+                self.app.setBackgroundImage(from: url) { [weak self] ok in
+                    guard let self else { return }
+                    if !ok {
+                        let alert = NSAlert()
+                        alert.messageText = "Não foi possível usar esse arquivo"
+                        alert.informativeText = "Escolha uma imagem (JPG, PNG, HEIC…) ou um vídeo que o macOS consiga abrir."
+                        alert.beginSheetModal(for: self.window)
+                    }
+                    self.refresh()
+                }
+            }
+        }
     }
 
     @objc private func requestScreenCapture() {
@@ -748,6 +800,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         iconNotice.textColor = app.iconUpdateNotice == nil ? .secondaryLabelColor : .systemOrange
         let choice = s.backgroundChoice
         switch (choice, app.model.wallpaperStatus) {
+        case (.image, _):
+            wallpaperNote.stringValue = s.customImagePath == nil
+                ? "Escolha uma foto ou um vídeo seu. O LaunchPad guarda uma cópia, então o original pode ser movido ou apagado."
+                : "Usa a imagem que você escolheu. Não precisa de nenhuma permissão."
+            wallpaperNote.textColor = .secondaryLabelColor
         case (.custom, _):
             wallpaperNote.stringValue = "Escolha uma cor ou monte um degradê. Os prontos são só um ponto de partida."
             wallpaperNote.textColor = .secondaryLabelColor
@@ -763,7 +820,21 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
                 : "Mostra o papel de parede do Mac exatamente como ele é, sem as pastas e arquivos da mesa."
             wallpaperNote.textColor = .secondaryLabelColor
         }
-        captureButton?.isHidden = choice == .custom || app.model.wallpaperStatus != .needsScreenCapture
+        captureButton?.isHidden = !(choice == .blurredWallpaper || choice == .wallpaper) || app.model.wallpaperStatus != .needsScreenCapture
+        for view in imageRows { view.isHidden = choice != .image }
+        if let path = s.customImagePath, FileManager.default.fileExists(atPath: path) {
+            // só relê a miniatura quando o arquivo muda (refresh roda a cada ajuste)
+            let stamp = "\(path)|\((try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+            if stamp != imagePreviewStamp {
+                imagePreviewStamp = stamp
+                imagePreview.image = NSImage(contentsOfFile: path)
+            }
+            imageName.stringValue = "Imagem atual"
+        } else {
+            imagePreviewStamp = nil
+            imagePreview.image = NSImage(systemSymbolName: "photo", accessibilityDescription: "Sem imagem")
+            imageName.stringValue = "Nenhuma imagem escolhida"
+        }
         dimSlider.doubleValue = s.effectiveBackgroundDim
         refreshCustomBackground()
 
@@ -841,6 +912,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         if key == \.showHiddenAppsInSearch, !app.settings.showHiddenAppsInSearch { app.model.setQuery("") }
         if key == \.sortAscending || key == \.sortFolders { app.model.applySorting() }
         if key == \.hideDockWhileVisible { app.windowController.refreshPresentationOptions() }
+        if key == \.blurCustomImage { app.windowController.root.updateAppearance() }
         if key == \.hideAppNames || key == \.hideFolderNames { app.windowController.root.updateAppearance() }
         refresh()
     }

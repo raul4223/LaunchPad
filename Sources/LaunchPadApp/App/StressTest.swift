@@ -39,6 +39,20 @@ enum StressTest {
         var direction: Int32 = -1
         var step = 0
         var gestureFrames = 0
+        // LAUNCHPAD_STRESS_IMAGE=<arquivo>[|nitido]: testa a imagem escolhida só em memória (não grava os ajustes)
+        if let spec = ProcessInfo.processInfo.environment["LAUNCHPAD_STRESS_IMAGE"] {
+            let parts = spec.components(separatedBy: "|")
+            let dest = controller.dataDirectory.appendingPathComponent("fundo-personalizado.jpg")
+            let sem = DispatchSemaphore(value: 0)
+            Task.detached { _ = await WallpaperRenderer.importStill(from: URL(fileURLWithPath: parts[0]), to: dest, maxPixel: 3024); sem.signal() }
+            sem.wait()
+            var s = controller.model.settings
+            s.backgroundChoice = .image
+            s.customImagePath = dest.path
+            s.blurCustomImage = !parts.contains("nitido")
+            controller.model.settings = s
+            if let screen = NSScreen.main { controller.model.updateDesktopWallpaper(for: screen) }
+        }
         wc.show()
         FileHandle.standardError.write(Data("STRESS start footprint=\(String(format: "%.0f", footprintMB()))MB\n".utf8))
         let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { _ in
