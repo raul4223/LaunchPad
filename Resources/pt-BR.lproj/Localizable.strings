@@ -1,0 +1,6 @@
+/* Textos da interface (pt-BR). A interface completa chega nas fases seguintes. */
+"menu.title" = "LaunchPad";
+"menu.quit" = "Sair do LaunchPad";
+"search.placeholder" = "Buscar";
+"empty.noApps" = "Nenhum app";
+"empty.noResults" = "Sem resultados";
