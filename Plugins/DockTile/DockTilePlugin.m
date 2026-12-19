@@ -23,14 +23,12 @@
     id data = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("settings.v1"), CFSTR("dev.raul.launchpad")));
     NSDictionary *settings = [data isKindOfClass:NSData.class]
         ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    NSString *style = settings[@"logoStyle"] ?: @"classic";
     NSString *appearance = settings[@"iconAppearance"] ?: @"system";
     BOOL dark = [appearance isEqualToString:@"dark"] ||
         ([appearance isEqualToString:@"system"] &&
          [[NSUserDefaults.standardUserDefaults stringForKey:@"AppleInterfaceStyle"] isEqualToString:@"Dark"]);
-    NSString *resource = [style isEqualToString:@"purple"] ? @"LogoPurple" :
-        [style isEqualToString:@"colorful"] ? (dark ? @"LogoColorDark" : @"LogoColorLight") :
-        (dark ? @"AppIconDark" : @"AppIconLight");
+    // só existe a logo LP; a variante segue "Variação" nos Ajustes
+    NSString *resource = dark ? @"LogoLPDark" : @"LogoLPLight";
     NSURL *appURL = [NSBundle bundleForClass:self.class].bundleURL;
     for (int i = 0; i < 3; i++) appURL = appURL.URLByDeletingLastPathComponent;
     NSBundle *app = [NSBundle bundleWithURL:appURL];

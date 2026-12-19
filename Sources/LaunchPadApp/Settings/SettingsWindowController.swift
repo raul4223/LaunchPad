@@ -30,7 +30,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     private var recorder: Any?
     private var dockMenuRow: NSView?
     // Aparência
-    private var logoButtons: [NSButton: LauncherLogoStyle] = [:]
+    private let logoPreviewLight = NSImageView()
+    private let logoPreviewDark = NSImageView()
     private let iconNotice = NSTextField(wrappingLabelWithString: "")
     private let wallpaperNote = NSTextField(wrappingLabelWithString: "")
     private var captureButton: NSButton?
@@ -357,7 +358,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         dimStack.spacing = 8
 
         return [
-            section("Logo do app", [logoPicker(),
+            section("Logo do app", [logoPreview(),
                 row("Variação", control: popup(tag: 108, options: [("Seguir o sistema", "system"), ("Escura", "dark"), ("Clara", "light")])),
                 iconNotice,
                 row("Símbolo na barra de menus", control: popup(tag: 109, options: [("Grade", "square.grid.3x3.fill"), ("Círculos", "circle.grid.3x3.fill"), ("Oculto", "hidden")]))]),
@@ -484,37 +485,28 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         angleLabel.stringValue = "\(Int(background.angle))°"
     }
 
-    private func logoPicker() -> NSView {
-        let names: [(LauncherLogoStyle, String)] = [(.classic, "Original"), (.colorful, "Grade colorida"), (.purple, "Roxo")]
-        let buttons = names.enumerated().map { index, entry in
-            let button = NSButton(title: entry.1, target: self, action: #selector(logoSelected(_:)))
-            button.tag = 200 + index
-            button.setButtonType(.pushOnPushOff)
-            button.isBordered = false
-            button.wantsLayer = true
-            button.layer?.cornerRadius = 12
-            button.layer?.borderWidth = 2
-            button.imagePosition = .imageAbove
-            button.imageScaling = .scaleProportionallyDown
-            button.font = .systemFont(ofSize: 12, weight: .medium)
-            button.toolTip = "Usar a logo " + entry.1
-            button.setAccessibilityLabel("Logo " + entry.1)
-            button.widthAnchor.constraint(equalToConstant: 180).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 104).isActive = true
-            logoButtons[button] = entry.0
-            return button
+    /// Prévia das duas variantes da logo LP; a que está em uso fica destacada.
+    private func logoPreview() -> NSView {
+        func tile(_ view: NSImageView, _ title: String, _ resource: String) -> NSView {
+            view.image = Bundle.main.image(forResource: resource)
+            view.imageScaling = .scaleProportionallyUpOrDown
+            view.wantsLayer = true
+            view.layer?.cornerRadius = 12
+            view.layer?.borderWidth = 2
+            view.widthAnchor.constraint(equalToConstant: 76).isActive = true
+            view.heightAnchor.constraint(equalToConstant: 76).isActive = true
+            view.setAccessibilityLabel("Logo " + title)
+            let caption = NSTextField(labelWithString: title)
+            caption.font = .systemFont(ofSize: 11)
+            caption.textColor = .secondaryLabelColor
+            let stack = NSStackView(views: [view, caption])
+            stack.orientation = .vertical
+            stack.spacing = 4
+            return stack
         }
-        let picker = NSStackView(views: buttons)
-        picker.spacing = 12
+        let picker = NSStackView(views: [tile(logoPreviewLight, "Clara", "LogoLPLight"), tile(logoPreviewDark, "Escura", "LogoLPDark")])
+        picker.spacing = 20
         return picker
-    }
-
-    @objc private func logoSelected(_ sender: NSButton) {
-        guard let style = logoButtons[sender] else { return }
-        app.settings.logoStyle = style
-        app.saveSettings()
-        app.applyApplicationIcon()
-        refresh()
     }
 
     // MARK: Launcher
@@ -794,19 +786,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         dockMenuRow?.isHidden = !s.showDockIcon
 
         // Aparência
-        for (button, style) in logoButtons {
-            let selected = style == s.logoStyle
-            button.state = selected ? .on : .off
-            button.layer?.backgroundColor = selected ? NSColor.controlAccentColor.withAlphaComponent(0.14).cgColor : NSColor.clear.cgColor
-            button.layer?.borderColor = selected ? NSColor.controlAccentColor.cgColor : NSColor.clear.cgColor
-            button.contentTintColor = selected ? .controlAccentColor : .labelColor
-            let image = app.iconImage(for: style)
-            image?.size = NSSize(width: 64, height: 64)
-            button.image = image
+        let darkInUse = app.usesDarkIcon
+        for (view, isDark) in [(logoPreviewLight, false), (logoPreviewDark, true)] {
+            view.layer?.borderColor = (isDark == darkInUse ? NSColor.controlAccentColor : NSColor.clear).cgColor
         }
-        iconNotice.stringValue = app.iconUpdateNotice ?? (s.logoStyle == .purple
-            ? "A logo Roxo é igual no modo claro e no escuro."
-            : "A logo muda também no ícone fixado no Dock.")
+        iconNotice.stringValue = app.iconUpdateNotice ?? "A logo em uso aparece destacada e muda também no ícone fixado no Dock."
         iconNotice.textColor = app.iconUpdateNotice == nil ? .secondaryLabelColor : .systemOrange
         let choice = s.backgroundChoice
         switch (choice, app.model.wallpaperStatus) {
@@ -900,7 +884,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
             case 111: value = String(pendingRows)
             default: value = nil
             }
-            if popup.tag == 108 { popup.isEnabled = s.logoStyle != .purple }
             if let value, let item = popup.itemArray.first(where: { $0.representedObject as? String == value }) { popup.select(item) }
         }
     }

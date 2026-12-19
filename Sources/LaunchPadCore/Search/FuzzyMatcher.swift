@@ -25,6 +25,7 @@ public enum MatchKind: Int, Comparable, Sendable {
     case initials = 1
     case wordStart = 2      // início de uma palavra ou "corcova" camelCase no meio do nome
     case substring = 3
+    case typo = 4           // casou só tolerando erro de digitação (posição = distância × 100)
 
     public static func < (a: MatchKind, b: MatchKind) -> Bool { a.rawValue < b.rawValue }
 }
@@ -121,13 +122,40 @@ public enum FuzzyMatcher {
                 best = m
             }
         }
+        if best == nil { best = typoMatch(query: q, candidate: candidate, texts: texts) }
         return best
     }
 
+    /// Casamento por erro de digitação: compara a consulta com o começo do nome e de cada palavra.
+    static func typoMatch(query q: String, candidate: SearchCandidate, texts: [String]) -> FuzzyMatch? {
+        let compactQuery = q.filter { !$0.isWhitespace }
+        let allowed = TypoTolerance.allowedDistance(forLength: compactQuery.count)
+        guard allowed > 0 else { return nil }
+        var best: (distance: Double, text: String)?
+        for text in texts {
+            let ws = words(text).map(fold)
+            guard !ws.isEmpty else { continue }
+            // o nome inteiro (palavras coladas) e o nome a partir de cada palavra; começar no meio custa um pouco
+            for start in ws.indices {
+                let tail = ws[start...].joined()
+                let raw = TypoTolerance.prefixDistance(compactQuery, tail)
+                guard raw <= allowed else { continue }
+                let distance = raw + (start == 0 ? 0 : 0.25)   // só para ordenar: começo do nome vence
+                if distance < (best?.distance ?? .infinity) { best = (distance, text) }
+            }
+        }
+        guard let best else { return nil }
+        return FuzzyMatch(id: candidate.id, kind: .typo, position: Int((best.distance * 100).rounded()), matchedText: best.text)
+    }
+
     /// Resultados ordenados por qualidade: tipo de casamento, posição, tamanho do nome, ordem alfabética.
+    /// Casamentos por erro de digitação só entram quando nada casa de verdade, ou quando estão a um toque de tecla
+    /// vizinha (distância ≤ 0,5): assim "code" não traz "Node" junto com "Visual Studio Code".
     public static func rank(query: String, in candidates: [SearchCandidate]) -> [FuzzyMatch] {
-        candidates
-            .compactMap { bestMatch(query: query, candidate: $0) }
+        let all = candidates.compactMap { bestMatch(query: query, candidate: $0) }
+        let hasExact = all.contains { $0.kind != .typo }
+        return all
+            .filter { !hasExact || $0.kind != .typo || $0.position <= 50 }
             .sorted { a, b in
                 if a.kind != b.kind { return a.kind < b.kind }
                 if a.position != b.position { return a.position < b.position }

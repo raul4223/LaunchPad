@@ -529,23 +529,20 @@ enum SelfTest {
         let all = descendants(settings.window.contentView!)
         _ = all
         check("aba Aparência (logo) acessível nos ajustes", settings.select(sectionNamed: "Aparência") && settings.window.title == "Aparência")
-        for (index, style) in LauncherLogoStyle.allCases.enumerated() {
-            let views = descendants(settings.window.contentView!)
-            let button = views.compactMap { $0 as? NSButton }.first { $0.tag == 200 + index }
-            check("prévia de logo \(style.rawValue) carregada", button?.image != nil)
-            button?.performClick(nil)
-            check("selecionar logo \(style.rawValue) aplica e sincroniza", controller.settings.logoStyle == style && model.settings.logoStyle == style && button?.state == .on)
-        }
         let views = descendants(settings.window.contentView!)
-        let colorful = views.compactMap { $0 as? NSButton }.first { $0.tag == 201 }
-        colorful?.performClick(nil)
+        let previews = views.compactMap { $0 as? NSImageView }.filter { ($0.accessibilityLabel() ?? "").hasPrefix("Logo ") }
+        check("prévia das logos LP clara e escura nos ajustes", previews.count == 2 && previews.allSatisfy { $0.image != nil })
+        check("logo LP é a única e tem variante clara e escura", LauncherLogoStyle.allCases == [.lp]
+              && Bundle.main.image(forResource: "LogoLPLight") != nil && Bundle.main.image(forResource: "LogoLPDark") != nil)
+        check("logos antigas removidas do app", ["LogoPurple", "LogoColorDark", "LogoColorLight", "AppIconDark", "AppIconLight"]
+              .allSatisfy { Bundle.main.url(forResource: $0, withExtension: "png") == nil })
         let appearance = views.compactMap { $0 as? NSPopUpButton }.first { $0.tag == 108 }
         for choice in ["light", "dark", "system"] {
             if let item = appearance?.itemArray.first(where: { $0.representedObject as? String == choice }) {
                 appearance?.select(item)
                 if let appearance, let action = appearance.action { NSApp.sendAction(action, to: appearance.target, from: appearance) }
             }
-            check("aparência \(choice) aplicada à grade colorida", controller.settings.iconAppearance.rawValue == choice && controller.iconImage(for: .colorful) != nil)
+            check("aparência \(choice) aplicada à logo", controller.settings.iconAppearance.rawValue == choice && controller.iconImage(for: .lp) != nil)
         }
         settings.window.contentView?.layoutSubtreeIfNeeded()
         if let view = settings.window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {

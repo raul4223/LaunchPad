@@ -58,6 +58,8 @@ enum StressTest {
             controller.openSettings(section: section)
         } else {
             wc.show()
+            // LAUNCHPAD_STRESS_QUERY=<texto>: digita uma busca (para conferir resultados na tela)
+            if let query = ProcessInfo.processInfo.environment["LAUNCHPAD_STRESS_QUERY"] { controller.model.setQuery(query) }
         }
         FileHandle.standardError.write(Data("STRESS start footprint=\(String(format: "%.0f", footprintMB()))MB\n".utf8))
         let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { _ in

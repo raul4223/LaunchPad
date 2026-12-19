@@ -112,7 +112,7 @@ private let organizationGrid = GridSpec(columns: 4, rows: 3)
 
     @Test func logoChoiceMigratesOldPreferencesAndPersistsNewStyles() throws {
         let legacy = try JSONDecoder().decode(LauncherSettings.self, from: Data(#"{"iconAppearance":"dark"}"#.utf8))
-        #expect(legacy.logoStyle == .classic)
+        #expect(legacy.logoStyle == .lp)
         #expect(legacy.iconAppearance == .dark)
         for style in LauncherLogoStyle.allCases {
             var settings = legacy
@@ -128,9 +128,12 @@ private let organizationGrid = GridSpec(columns: 4, rows: 3)
         changed.onboardingDone = false
         let back = try JSONDecoder().decode(LauncherSettings.self, from: JSONEncoder().encode(changed))
         #expect(!back.sortOnOpen && !back.onboardingDone)
-        #expect(LauncherLogoStyle.colorful.resourceName(dark: true) == "LogoColorDark")
-        #expect(LauncherLogoStyle.colorful.resourceName(dark: false) == "LogoColorLight")
-        #expect(LauncherLogoStyle.purple.resourceName(dark: true) == LauncherLogoStyle.purple.resourceName(dark: false))
+        #expect(LauncherLogoStyle.lp.resourceName(dark: true) == "LogoLPDark")
+        #expect(LauncherLogoStyle.lp.resourceName(dark: false) == "LogoLPLight")
+        for old in ["classic", "colorful", "purple"] {
+            let migrated = try JSONDecoder().decode(LauncherSettings.self, from: Data(#"{"logoStyle":"\#(old)"}"#.utf8))
+            #expect(migrated.logoStyle == .lp)
+        }
     }
 
 }

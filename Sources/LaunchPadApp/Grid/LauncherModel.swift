@@ -598,12 +598,20 @@ final class LauncherModel {
 
     // MARK: - Pastas (E3)
 
+    /// Abrir e fechar a pasta usam a mesma duração e curvas espelhadas (entra desacelerando, sai acelerando).
+    static let folderAnimationDuration = 0.24
+    static let folderOpenAnimation = Animation.timingCurve(0.0, 0.0, 0.2, 1.0, duration: folderAnimationDuration)
+    static let folderCloseAnimation = Animation.timingCurve(0.8, 0.0, 1.0, 1.0, duration: folderAnimationDuration)
+
     func showFolder(_ fid: UUID, origin: CGPoint) {
         guard folder(fid) != nil else { return }
         closeFolderTask?.cancel()
         openFolder = OpenFolderState(id: fid, origin: origin, page: 0, highlight: GridPosition(page: 0, slot: 0))
         folderProgress = 0
-        withAnimation(.interpolatingSpring(stiffness: 220, damping: 24)) { folderProgress = 1 }
+        // Abrir é o espelho de fechar: sai do ícone da pasta com a mesma duração, curva invertida e sem quique.
+        if reduceMotion { folderProgress = 1 } else {
+            withAnimation(Self.folderOpenAnimation) { folderProgress = 1 }
+        }
         syncFolderIcons()
     }
 
@@ -612,9 +620,9 @@ final class LauncherModel {
         renaming = nil
         closeFolderTask?.cancel()
         if animated && !reduceMotion {
-            withAnimation(.easeIn(duration: 0.2)) { folderProgress = 0 }
+            withAnimation(Self.folderCloseAnimation) { folderProgress = 0 }
             closeFolderTask = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(210))
+                try? await Task.sleep(for: .milliseconds(Int(Self.folderAnimationDuration * 1000) + 10))
                 guard !Task.isCancelled else { return }
                 self?.openFolder = nil
             }

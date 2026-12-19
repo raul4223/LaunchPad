@@ -13,13 +13,9 @@ APP="$BUILD_DIR/$APP_NAME.app"
 IDENTITY_NAME="LaunchPad Dev"
 
 # 1. ícones (só se faltarem; para refazer, rode scripts/make-icons.sh)
-if [ ! -f Resources/AppIcon.icns ] || [ ! -f Resources/AppIconDark.png ] || [ ! -f Resources/AppIconLight.png ]; then
+if [ ! -f Resources/AppIcon.icns ] || [ ! -f Resources/LogoLPDark.png ] || [ ! -f Resources/LogoLPLight.png ]; then
   echo "==> gerando ícones"
   scripts/make-icons.sh
-fi
-
-if [ ! -f Resources/LogoColorLight.png ] || [ ! -f Resources/LogoColorDark.png ] || [ ! -f Resources/LogoPurple.png ]; then
-  scripts/make-logo-options.sh
 fi
 
 # 2. compilar
@@ -42,7 +38,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$APP_NAME"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp Resources/LogoColorLight.png Resources/LogoColorDark.png Resources/LogoPurple.png Resources/AppIcon.icns Resources/AppIconDark.png Resources/AppIconLight.png "$APP/Contents/Resources/"
+cp Resources/LogoLPLight.png Resources/LogoLPDark.png Resources/AppIcon.icns "$APP/Contents/Resources/"
 cp -R Resources/pt-BR.lproj "$APP/Contents/Resources/"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null

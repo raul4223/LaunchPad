@@ -26,6 +26,18 @@ consulta a última release deste repositório no GitHub e, se houver versão nov
 publicado, troca o app e reabre. A rede só é usada quando você clica. Em forks, aponte a chave
 `LaunchPadUpdateRepo` do `Resources/Info.plist` para o seu repositório (`dono/repo`).
 
+## Busca
+
+Digite com o launcher aberto. A busca entende iniciais ("vsc" → Visual Studio Code), começo de palavras e
+**erros de digitação**: troca por tecla vizinha no teclado, letra esquecida, letra dobrada ou duas letras
+invertidas ("Whatsaoo" → WhatsApp, "spotfy" → Spotify, "calculafora" → Calculadora). Os nomes dos apps instalados
+servem de dicionário; resultados com erro só aparecem quando nada casa exatamente.
+
+## Logo
+
+A logo **LP** tem variante clara e escura. Em **Ajustes → Aparência → Variação**, escolha seguir o sistema,
+clara ou escura. As imagens de origem ficam em `icons-src/lp/`; para refazer os ícones, rode `scripts/make-icons.sh`.
+
 ## Fundo do launcher
 
 Em **Ajustes → Aparência → Fundo**:

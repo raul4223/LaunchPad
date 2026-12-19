@@ -94,15 +94,15 @@ public struct CustomBackground: Codable, Equatable, Sendable {
 }
 public enum LauncherDockMenuMode: String, Codable, Sendable, CaseIterable { case disabled, all, recent }
 public enum LauncherIconAppearance: String, Codable, Sendable, CaseIterable { case system, dark, light }
+/// Logo do app. Só existe a logo LP (variante clara e escura); estilos antigos gravados
+/// ("classic", "colorful", "purple") viram `.lp` ao carregar.
 public enum LauncherLogoStyle: String, Codable, Sendable, CaseIterable {
-    case classic, colorful, purple
-    public func resourceName(dark: Bool) -> String {
-        switch self {
-        case .classic: return dark ? "AppIconDark" : "AppIconLight"
-        case .colorful: return dark ? "LogoColorDark" : "LogoColorLight"
-        case .purple: return "LogoPurple"
-        }
+    case lp
+    public init(from decoder: Decoder) throws {
+        _ = try? decoder.singleValueContainer().decode(String.self)
+        self = .lp
     }
+    public func resourceName(dark: Bool) -> String { dark ? "LogoLPDark" : "LogoLPLight" }
 }
 public enum LauncherRememberPosition: String, Codable, Sendable, CaseIterable { case alwaysFirst, resume, timeout }
 
@@ -137,7 +137,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
     public var hideDockWhileVisible: Bool = false
     public var dockMenuMode: LauncherDockMenuMode = .disabled
     public var startAtLogin: Bool = false
-    public var logoStyle: LauncherLogoStyle = .classic
+    public var logoStyle: LauncherLogoStyle = .lp
     public var iconAppearance: LauncherIconAppearance = .system
     public var menuIconSymbol: String = "square.grid.3x3.fill"
     public var additionalAppSources: [String] = []
