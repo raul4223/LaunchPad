@@ -11,13 +11,14 @@ struct LauncherRootView: View {
         ZStack(alignment: .topLeading) {
             Backdrop(model: model)
             ZStack(alignment: .topLeading) {
+                // a grade volta a ficar nítida junto com o gênio encolhendo, não só depois
                 PagesLayer(model: model)
-                    .blur(radius: model.openFolder != nil ? 22 : 0)
-                    .opacity(model.openFolder != nil ? 0.35 : 1)
-                    .scaleEffect(model.openFolder != nil ? 0.97 : 1)
-                    .animation(.easeOut(duration: 0.2), value: model.openFolder != nil)
+                    .blur(radius: model.folderIsShown ? 22 : 0)
+                    .opacity(model.folderIsShown ? 0.35 : 1)
+                    .scaleEffect(model.folderIsShown ? 0.97 : 1)
+                    .animation(.easeInOut(duration: LauncherModel.folderAnimationDuration), value: model.folderIsShown)
                 PageDots(model: model)
-                    .opacity(model.openFolder != nil ? 0.2 : 1)
+                    .opacity(model.folderIsShown ? 0.2 : 1)
                 if model.isSearching && !model.searchResults.isEmpty {
                     Text("↩ abre o destacado   ·   setas escolhem   ·   ⎋ limpa")
                         .font(.system(size: 11, weight: .medium))
@@ -467,43 +468,139 @@ struct FolderOverlay: View {
     var body: some View {
         if let f = model.openFolder, let g = model.folderGeometry(), let folder = model.folder(f.id) {
             let p = model.folderProgress
-            let pages = folder.pages
-            let page = min(f.page, max(pages.count - 1, 0))
-            let anchor = UnitPoint(x: f.origin.x / max(model.size.width, 1), y: f.origin.y / max(model.size.height, 1))
+            let icon = model.metrics.iconSize
+            let target = CGRect(x: f.origin.x - icon / 2, y: f.origin.y - icon / 2, width: icon, height: icon)
             ZStack(alignment: .topLeading) {
                 Color.black.opacity(0.42 * p).allowsHitTesting(false)
-                ZStack(alignment: .topLeading) {
-                    // título
-                    // painel (o título fica por cima, dentro dele)
-                    GlassPlate(model: model, cornerRadius: 34, fill: .black.opacity(0.42))
-                        .frame(width: g.panelRect.width, height: g.panelRect.height)
-                        .position(x: g.panelRect.midX, y: g.panelRect.midY)
-                    Text(folder.name)
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
-                        .lineLimit(1)
-                        .frame(width: g.titleFrame.width, height: g.titleFrame.height)
-                        .opacity(model.renaming == .folder(f.id) ? 0 : 1)
-                        .position(x: g.titleFrame.midX, y: g.titleFrame.midY)
-                    if pages.indices.contains(page) {
-                        ForEach(Array(pages[page].enumerated()), id: \.element) { i, id in
-                            FolderAppCell(model: model, appID: id, geometry: g, slot: i,
-                                          highlighted: f.highlight == GridPosition(page: page, slot: i))
-                        }
-                    }
-                    if pages.count > 1 {
-                        ForEach(0..<pages.count, id: \.self) { i in
-                            Circle().fill(.white.opacity(i == page ? 1 : 0.35)).frame(width: 7, height: 7)
-                                .position(x: g.panelRect.midX + (CGFloat(i) - CGFloat(pages.count - 1) / 2) * 16, y: g.panelRect.maxY - 18)
-                        }
-                    }
+                FolderGenie(progress: Double(p), panel: g.panelRect, target: target, snapshot: model.folderSnapshot,
+                            snapshotScale: model.icons.scale, size: model.size) {
+                    FolderPanelContent(model: model, folder: folder, state: f, geometry: g, staticPlate: false)
                 }
-                .scaleEffect(0.2 + 0.8 * p, anchor: anchor)
-                .opacity(min(1, p * 1.6))
             }
             .frame(width: model.size.width, height: model.size.height, alignment: .topLeading)
             .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Conteúdo do painel da pasta (placa, título, apps e bolinhas), em coordenadas da tela.
+/// `staticPlate` troca o Liquid Glass por uma placa desenhada, para poder virar imagem (o vidro não é capturável).
+struct FolderPanelContent: View {
+    let model: LauncherModel
+    let folder: Folder
+    let state: OpenFolderState
+    let geometry: FolderGeometry
+    let staticPlate: Bool
+
+    var body: some View {
+        let g = geometry, f = state
+        let pages = folder.pages
+        let page = min(f.page, max(pages.count - 1, 0))
+        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        ZStack(alignment: .topLeading) {
+            Group {
+                if staticPlate {
+                    shape.fill(Color.black.opacity(0.46))
+                        .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom)))
+                        .overlay(shape.stroke(.white.opacity(0.2), lineWidth: 0.8))
+                } else {
+                    GlassPlate(model: model, cornerRadius: 34, fill: .black.opacity(0.42))
+                }
+            }
+            .frame(width: g.panelRect.width, height: g.panelRect.height)
+            .position(x: g.panelRect.midX, y: g.panelRect.midY)
+            Text(folder.name)
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+                .lineLimit(1)
+                .frame(width: g.titleFrame.width, height: g.titleFrame.height)
+                .opacity(model.renaming == .folder(f.id) ? 0 : 1)
+                .position(x: g.titleFrame.midX, y: g.titleFrame.midY)
+            if pages.indices.contains(page) {
+                ForEach(Array(pages[page].enumerated()), id: \.element) { i, id in
+                    FolderAppCell(model: model, appID: id, geometry: g, slot: i,
+                                  highlighted: !staticPlate && f.highlight == GridPosition(page: page, slot: i))
+                }
+            }
+            if pages.count > 1 {
+                ForEach(0..<pages.count, id: \.self) { i in
+                    Circle().fill(.white.opacity(i == page ? 1 : 0.35)).frame(width: 7, height: 7)
+                        .position(x: g.panelRect.midX + (CGFloat(i) - CGFloat(pages.count - 1) / 2) * 16, y: g.panelRect.maxY - 18)
+                }
+            }
+        }
+    }
+
+    /// Foto do painel (só o retângulo dele), usada pelo efeito gênio.
+    @MainActor
+    static func snapshot(model: LauncherModel) -> CGImage? {
+        guard let f = model.openFolder, let g = model.folderGeometry(), let folder = model.folder(f.id) else { return nil }
+        let panel = g.panelRect
+        let content = FolderPanelContent(model: model, folder: folder, state: f, geometry: g, staticPlate: true)
+            .frame(width: model.size.width, height: model.size.height, alignment: .topLeading)
+            .offset(x: -panel.minX, y: -panel.minY)
+            .frame(width: panel.width, height: panel.height, alignment: .topLeading)
+            .clipped()
+            .environment(\.colorScheme, ColorScheme.dark)
+        let renderer = ImageRenderer(content: content)
+        renderer.proposedSize = ProposedViewSize(panel.size)
+        renderer.scale = model.icons.scale
+        renderer.isOpaque = false
+        return renderer.cgImage
+    }
+}
+
+/// Efeito gênio: enquanto anima, desenha a foto do painel em fatias ao longo de um funil até o ícone da pasta.
+/// Com o painel aberto (progresso 1) mostra o conteúdo de verdade, com o vidro e interação.
+struct FolderGenie<Content: View>: View, @preconcurrency Animatable {
+    var progress: Double
+    let panel: CGRect
+    let target: CGRect
+    let snapshot: CGImage?
+    let snapshotScale: CGFloat
+    let size: CGSize
+    @ViewBuilder let content: () -> Content
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    private var frameAxisLength: CGFloat {
+        GenieGeometry.isHorizontal(panel: panel, target: target) ? panel.width : panel.height
+    }
+
+    var body: some View {
+        if progress >= 0.999 || snapshot == nil {
+            // sem foto (ex.: Reduzir movimento), cai no zoom simples a partir do ícone
+            let anchor = UnitPoint(x: target.midX / max(size.width, 1), y: target.midY / max(size.height, 1))
+            content()
+                .scaleEffect(snapshot == nil ? 0.2 + 0.8 * progress : 1, anchor: anchor)
+                .opacity(snapshot == nil ? min(1, progress * 1.6) : 1)
+        } else if let snapshot {
+            // uma fatia a cada ~5 pt do painel; emendas alinhadas aos pixels da tela
+            let count = min(max(Int((frameAxisLength / 5).rounded()), 40), 120)
+            let frame = GenieGeometry.frame(panel: panel, target: target, progress: progress, strips: count,
+                                            pixel: 1 / max(snapshotScale, 1))
+            let image = Image(decorative: snapshot, scale: snapshotScale)
+            Canvas(opaque: false, rendersAsynchronously: false) { ctx, _ in
+                ctx.opacity = frame.opacity
+                for strip in frame.strips {
+                    let s = strip.source, d = strip.destination
+                    // escala que leva o trecho do painel à caixa da fatia (o trapézio recorta as laterais)
+                    let sx = d.width / (s.width * panel.width), sy = d.height / (s.height * panel.height)
+                    let full = CGRect(x: d.minX - s.minX * panel.width * sx, y: d.minY - s.minY * panel.height * sy,
+                                      width: panel.width * sx, height: panel.height * sy)
+                    var path = Path()
+                    path.addLines(strip.quad)
+                    path.closeSubpath()
+                    var slice = ctx            // cópia do contexto: recorta sem criar camada extra
+                    slice.clip(to: path)
+                    slice.draw(image, in: full)
+                }
+            }
+            .frame(width: size.width, height: size.height)
         }
     }
 }

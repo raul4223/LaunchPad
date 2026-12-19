@@ -385,7 +385,7 @@ final class LauncherRootNSView: NSView, NSDraggingSource {
                 beginDrag(.app(id))
                 model.updateDrag(to: p)
             case .background, .dot:
-                if model.openFolder == nil && model.settings.navigationMode == .paged {
+                if !model.folderIsShown && model.settings.navigationMode == .paged {
                     mode = .panning
                     model.panBegan()
                     lastPanX = downPoint.x

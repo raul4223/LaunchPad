@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import LaunchPadCore
 
 /// Teste de estresse na tela real (`LAUNCHPAD_STRESS=<segundos>`): abre o launcher, rola as páginas com eventos
@@ -58,6 +59,52 @@ enum StressTest {
             controller.openSettings(section: section)
         } else {
             wc.show()
+            // LAUNCHPAD_STRESS_GENIE=<0…1>: abre a 1ª pasta da página 1 e congela o efeito gênio nesse ponto
+            if let value = ProcessInfo.processInfo.environment["LAUNCHPAD_STRESS_GENIE"].flatMap(Double.init) {
+                let model = controller.model
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    let folders = model.layout.folders.keys.compactMap { fid in model.layout.position(of: .folder(fid)).map { (fid, $0) } }
+                    guard let (fid, pos) = folders.min(by: { ($0.1.page, $0.1.slot) < ($1.1.page, $1.1.slot) }) else { return }
+                    model.showFolder(fid, origin: model.iconCenter(page: pos.page, slot: pos.slot))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        model.folderSnapshot = FolderPanelContent.snapshot(model: model)
+                        var t = Transaction(); t.disablesAnimations = true
+                        withTransaction(t) { model.folderProgress = CGFloat(value) }
+                    }
+                }
+            }
+            // LAUNCHPAD_STRESS_GENIE_BENCH=1: mede a foto do painel e o desenho dos quadros do gênio
+            if ProcessInfo.processInfo.environment["LAUNCHPAD_STRESS_GENIE_BENCH"] != nil {
+                let model = controller.model
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    let folders = model.layout.folders.keys.compactMap { fid in model.layout.position(of: .folder(fid)).map { (fid, $0) } }
+                    guard let (fid, pos) = folders.min(by: { ($0.1.page, $0.1.slot) < ($1.1.page, $1.1.slot) }) else { return }
+                    model.showFolder(fid, origin: model.iconCenter(page: pos.page, slot: pos.slot))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        var shots: [Double] = []
+                        for _ in 0..<10 {
+                            let t0 = CACurrentMediaTime()
+                            _ = FolderPanelContent.snapshot(model: model)
+                            shots.append((CACurrentMediaTime() - t0) * 1000)
+                        }
+                        print(String(format: "GENIE foto do painel: média %.1f ms, máx %.1f ms", shots.reduce(0, +) / 10, shots.max() ?? 0))
+                        // quadros: força 60 valores de progresso e mede o tempo até a tela atualizar
+                        let window = controller.windowController.root.window
+                        var frames: [Double] = []
+                        for i in 0..<60 {
+                            let t0 = CACurrentMediaTime()
+                            model.folderProgress = CGFloat(1 - Double(i) / 60)
+                            window?.contentView?.layoutSubtreeIfNeeded()
+                            window?.displayIfNeeded()
+                            CATransaction.flush()
+                            frames.append((CACurrentMediaTime() - t0) * 1000)
+                        }
+                        print("GENIE quadros:", frames.map { String(format: "%.0f", $0) }.joined(separator: " "))
+                        let sorted = frames.sorted()
+                        print(String(format: "GENIE quadro: mediana %.1f ms, p95 %.1f ms, máx %.1f ms", sorted[30], sorted[56], sorted.last ?? 0))
+                    }
+                }
+            }
             // LAUNCHPAD_STRESS_QUERY=<texto>: digita uma busca (para conferir resultados na tela)
             if let query = ProcessInfo.processInfo.environment["LAUNCHPAD_STRESS_QUERY"] { controller.model.setQuery(query) }
         }

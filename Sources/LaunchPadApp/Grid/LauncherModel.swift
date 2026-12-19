@@ -85,6 +85,12 @@ final class LauncherModel {
     private(set) var openFolder: OpenFolderState?
     /// 0 → 1 enquanto a pasta abre/fecha (animação de escala a partir do ícone).
     var folderProgress: CGFloat = 0
+    /// Foto do painel da pasta para o efeito gênio (feita ao abrir e ao fechar).
+    var folderSnapshot: CGImage?
+    /// A pasta está encolhendo para o ícone: cliques já vão para a grade (não se perdem durante a animação).
+    private(set) var isClosingFolder = false
+    /// Pasta aberta e não encolhendo (a grade fica desfocada e não rola).
+    var folderIsShown: Bool { openFolder != nil && !isClosingFolder }
     var drag: DragState?
     /// Propriedades estreitas observadas pela grade: evitam invalidar todas as células quando só o ponteiro muda.
     private(set) var dragItem: ItemRef?
@@ -323,7 +329,7 @@ final class LauncherModel {
     // MARK: - Hit testing
 
     func hit(at p: CGPoint) -> Hit {
-        if let f = openFolder, let g = folderGeometry() {
+        if let f = openFolder, !isClosingFolder, let g = folderGeometry() {
             let pages = folderPages
             let page = min(f.page, max(pages.count - 1, 0))
             if pages.indices.contains(page) {
@@ -586,7 +592,7 @@ final class LauncherModel {
         if renaming != nil { renaming = nil; return "renomear" }
         if editMode { setEditMode(false); return "edição" }
         if isSearching { setQuery(""); return "busca" }
-        if openFolder != nil { closeFolder(); return "pasta" }
+        if openFolder != nil && !isClosingFolder { closeFolder(); return "pasta" }
         onRequestHide?()
         return "launcher"
     }
@@ -599,36 +605,45 @@ final class LauncherModel {
     // MARK: - Pastas (E3)
 
     /// Abrir e fechar a pasta usam a mesma duração e curvas espelhadas (entra desacelerando, sai acelerando).
-    static let folderAnimationDuration = 0.24
-    static let folderOpenAnimation = Animation.timingCurve(0.0, 0.0, 0.2, 1.0, duration: folderAnimationDuration)
-    static let folderCloseAnimation = Animation.timingCurve(0.8, 0.0, 1.0, 1.0, duration: folderAnimationDuration)
+    static let folderAnimationDuration = 0.42
+    static let folderOpenAnimation = Animation.timingCurve(0.3, 0.0, 0.25, 1.0, duration: folderAnimationDuration)
+    static let folderCloseAnimation = Animation.timingCurve(0.75, 0.0, 0.7, 1.0, duration: folderAnimationDuration)
 
     func showFolder(_ fid: UUID, origin: CGPoint) {
         guard folder(fid) != nil else { return }
         closeFolderTask?.cancel()
+        isClosingFolder = false
         openFolder = OpenFolderState(id: fid, origin: origin, page: 0, highlight: GridPosition(page: 0, slot: 0))
         folderProgress = 0
-        // Abrir é o espelho de fechar: sai do ícone da pasta com a mesma duração, curva invertida e sem quique.
-        if reduceMotion { folderProgress = 1 } else {
+        syncFolderIcons()
+        // Efeito gênio: o painel sai do ícone da pasta pelo funil; fechar é o mesmo caminho ao contrário.
+        if reduceMotion { folderSnapshot = nil; folderProgress = 1 } else {
+            folderSnapshot = FolderPanelContent.snapshot(model: self)
             withAnimation(Self.folderOpenAnimation) { folderProgress = 1 }
         }
-        syncFolderIcons()
     }
 
     func closeFolder(animated: Bool = true) {
         guard openFolder != nil else { return }
+        if isClosingFolder && animated { return }          // já está encolhendo
         renaming = nil
         closeFolderTask?.cancel()
         if animated && !reduceMotion {
+            folderSnapshot = FolderPanelContent.snapshot(model: self)   // estado atual (página, nome, apps)
+            isClosingFolder = true
             withAnimation(Self.folderCloseAnimation) { folderProgress = 0 }
             closeFolderTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(Int(Self.folderAnimationDuration * 1000) + 10))
                 guard !Task.isCancelled else { return }
                 self?.openFolder = nil
+                self?.folderSnapshot = nil
+                self?.isClosingFolder = false
             }
         } else {
             folderProgress = 0
             openFolder = nil
+            folderSnapshot = nil
+            isClosingFolder = false
         }
     }
 
