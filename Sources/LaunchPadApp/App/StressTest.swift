@@ -53,7 +53,12 @@ enum StressTest {
             controller.model.settings = s
             if let screen = NSScreen.main { controller.model.updateDesktopWallpaper(for: screen) }
         }
-        wc.show()
+        // LAUNCHPAD_STRESS_SETTINGS=<aba>: abre os Ajustes nessa aba em vez do launcher (para conferir a tela)
+        if let section = ProcessInfo.processInfo.environment["LAUNCHPAD_STRESS_SETTINGS"] {
+            controller.openSettings(section: section)
+        } else {
+            wc.show()
+        }
         FileHandle.standardError.write(Data("STRESS start footprint=\(String(format: "%.0f", footprintMB()))MB\n".utf8))
         let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { _ in
             MainActor.assumeIsolated {

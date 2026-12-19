@@ -127,3 +127,32 @@ final class BackgroundPreviewView: NSView {
         plate.stroke()
     }
 }
+
+
+/// Cartão das seções dos Ajustes. As cores ficam em `updateLayer`, que roda com a aparência efetiva:
+/// com `.cgColor` fixo na criação, o cartão ficava branco no modo escuro (texto branco sobre branco).
+final class SettingsCardView: NSStackView {
+    override var wantsUpdateLayer: Bool { true }
+
+    convenience init(views: [NSView]) {
+        self.init(frame: .zero)
+        for view in views { addArrangedSubview(view) }
+        wantsLayer = true
+    }
+
+    override func updateLayer() {
+        super.updateLayer()
+        guard let layer else { return }
+        layer.cornerRadius = 10
+        layer.borderWidth = 0.5
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer.borderColor = NSColor.separatorColor.cgColor
+            layer.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}

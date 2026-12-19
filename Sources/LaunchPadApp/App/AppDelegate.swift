@@ -6,6 +6,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var controller: AppController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // LAUNCHPAD_UPDATE_SELFTEST=1: busca a última release, baixa, confere o SHA-256 e prepara o app, sem instalar.
+        if ProcessInfo.processInfo.environment["LAUNCHPAD_UPDATE_SELFTEST"] != nil {
+            Task {
+                do {
+                    let release = try await UpdateController.fetchLatest()
+                    print("UPDATE latest=\(release.version) dmg=\(release.dmgURL?.lastPathComponent ?? "-") sum=\(release.checksumURL != nil) canReplace=\(UpdateController.canReplaceBundle)")
+                    let staged = try await UpdateController.download(dmg: release.dmgURL!, checksum: release.checksumURL!,
+                                                                     bundleID: Bundle.main.bundleIdentifier ?? "") { print("UPDATE \($0)") }
+                    let v = Bundle(url: staged)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+                    print("UPDATE staged=\(staged.path) version=\(v)")
+                    try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+                    exit(0)
+                } catch { print("UPDATE erro: \(error.localizedDescription)"); exit(1) }
+            }
+            return
+        }
+
         controller = AppController()
         installMainMenu()
         controller.start()
@@ -54,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.addItem(appItem)
         let appMenu = NSMenu()
         appMenu.add("Ajustes…", key: ",", modifiers: .command) { [weak self] in self?.controller.openSettings() }
+        appMenu.add("Buscar atualizações…") { [weak self] in self?.controller.updater.checkForUpdates() }
         appMenu.addItem(.separator())
         appMenu.add("Sair do LaunchPad", key: "q", modifiers: .command) { [weak self] in self?.controller.confirmQuit() }
         appItem.submenu = appMenu

@@ -19,6 +19,13 @@ Baixe o `.dmg` mais recente em **[Releases](../../releases)**, abra e arraste o 
   ```
 - Atalho padrão: **⌥ Espaço**. Ajustes: **⌘ ,** com o launcher aberto, ou pelo ícone na barra de menus.
 
+### Atualizações
+
+Em **Ajustes → Sobre → Buscar atualizações…** (também no menu do app e no ícone da barra de menus). O LaunchPad
+consulta a última release deste repositório no GitHub e, se houver versão nova, baixa o DMG, confere o SHA-256
+publicado, troca o app e reabre. A rede só é usada quando você clica. Em forks, aponte a chave
+`LaunchPadUpdateRepo` do `Resources/Info.plist` para o seu repositório (`dono/repo`).
+
 ## Fundo do launcher
 
 Em **Ajustes → Aparência → Fundo**:

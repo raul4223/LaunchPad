@@ -13,6 +13,7 @@ final class AppController {
     let windowController: LauncherWindowController
     private(set) var statusController: StatusItemController!
     private var settingsController: SettingsWindowController?
+    let updater = UpdateController()
 
     private var scanner: AppScanner
     private let allowsAdditionalSources: Bool

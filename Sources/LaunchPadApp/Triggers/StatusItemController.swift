@@ -65,6 +65,7 @@ final class StatusItemController: NSObject {
         }
         menu.addItem(.separator())
         menu.add("Ajustes…", key: ",", modifiers: .command) { [app] in app.openSettings() }
+        menu.add("Buscar atualizações…") { [app] in app.updater.checkForUpdates() }
         menu.add("Desfazer última alteração grande", enabled: app.store.canUndo) { [app] in app.undoLast() }
         menu.add("Mostrar ícone no Dock", checked: app.settings.showDockIcon) { [app] in app.setShowDockIcon(!app.settings.showDockIcon) }
         let organize = NSMenuItem(title: "Organização", action: nil, keyEquivalent: "")

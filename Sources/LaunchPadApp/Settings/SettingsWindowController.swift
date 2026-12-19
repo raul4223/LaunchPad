@@ -43,6 +43,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     private var customRows: [NSView] = []
     private let customPreview = BackgroundPreviewView()
     private let imagePreview = NSImageView()
+    private let updateStatus = NSTextField(wrappingLabelWithString: "")
     private let imageName = NSTextField(labelWithString: "")
     private var imageRows: [NSView] = []
     private var blurImageBox: NSButton?
@@ -224,16 +225,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     private func section(_ title: String, _ rows: [NSView]) -> NSView {
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
-        let card = NSStackView(views: rows)
+        let card = SettingsCardView(views: rows)
         card.orientation = .vertical
         card.alignment = .leading
         card.spacing = 12
         card.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
-        card.wantsLayer = true
-        card.layer?.cornerRadius = 10
-        card.layer?.borderWidth = 0.5
-        card.layer?.borderColor = NSColor.separatorColor.cgColor
-        card.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         let block = NSStackView(views: [heading, card])
         block.orientation = .vertical
         block.alignment = .leading
@@ -693,6 +689,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
 
     // MARK: Sobre
 
+    @objc private func checkForUpdates() {
+        app.updater.onStatus = { [weak self] text in self?.updateStatus.stringValue = text }
+        app.updater.checkForUpdates()
+    }
+
     private func aboutRows() -> [NSView] {
         aboutIcon.imageScaling = .scaleProportionallyUpOrDown
         aboutIcon.widthAnchor.constraint(equalToConstant: 96).isActive = true
@@ -701,14 +702,23 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         name.font = .systemFont(ofSize: 24, weight: .bold)
         aboutVersion.font = .systemFont(ofSize: 12)
         aboutVersion.textColor = .secondaryLabelColor
-        let text = NSStackView(views: [name, aboutVersion, label("Um lugar para todos os seus aplicativos. Feito para este Mac, sem conta, licença ou telemetria.")])
+        let tagline = label("Um lugar para todos os seus aplicativos. Feito para este Mac, sem conta, licença ou telemetria.")
+        tagline.preferredMaxLayoutWidth = 440
+        let text = NSStackView(views: [name, aboutVersion, tagline])
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = 4
         let header = NSStackView(views: [aboutIcon, text])
         header.spacing = 18
         header.alignment = .centerY
-        return [header, section("Atalhos úteis", [
+        updateStatus.font = .systemFont(ofSize: 11)
+        updateStatus.textColor = .secondaryLabelColor
+        updateStatus.stringValue = "Procura a versão mais recente nas releases do GitHub (\(UpdateController.repository))."
+        updateStatus.preferredMaxLayoutWidth = 560
+        let updates = section("Atualizações", [
+            row("Versão instalada: \(AppController.appVersion)", control: button("Buscar atualizações…", action: #selector(checkForUpdates))),
+            updateStatus])
+        return [header, updates, section("Atalhos úteis", [
             label("Digite para buscar · ↩ abre o primeiro resultado · ⎋ limpa, fecha a pasta ou o launcher."),
             label("Segure um app e arraste para mudar de lugar; solte sobre outro app para criar uma pasta."),
             label("⌘-clique seleciona vários apps · ⌘Z desfaz a última alteração grande.")])]
