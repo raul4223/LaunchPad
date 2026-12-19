@@ -764,15 +764,6 @@ enum SelfTest {
         root.mouseUp(with: mouse(.leftMouseUp, fc))
         spin(0.7)
         check("clicar na pasta abre (E3)", model.openFolder?.id == fid && model.folderProgress > 0.95, "progresso=\(model.folderProgress)")
-        if let shot = FolderPanelContent.snapshot(model: model), let g = model.folderGeometry() {
-            check("efeito gênio: foto do painel no tamanho do painel", abs(CGFloat(shot.width) / model.icons.scale - g.panelRect.width) < 2,
-                  "\(shot.width)px vs \(g.panelRect.width)pt")
-            let icon = model.metrics.iconSize
-            let target = CGRect(x: g.panelRect.minX + 40, y: g.panelRect.maxY + 60, width: icon, height: icon)
-            let mid = GenieGeometry.frame(panel: g.panelRect, target: target, progress: 0.5, strips: 80, pixel: 0.5)
-            check("efeito gênio: no meio do caminho o painel vira funil", !mid.strips.isEmpty
-                  && mid.strips.last!.destination.width < mid.strips.first!.destination.width)
-        } else { check("efeito gênio: foto do painel", false) }
         check("ao abrir, o 1º app fica destacado", model.openFolder?.highlight == GridPosition(page: 0, slot: 0))
         snapshot("10-pasta-aberta")
 

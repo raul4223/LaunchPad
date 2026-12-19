@@ -85,8 +85,6 @@ final class LauncherModel {
     private(set) var openFolder: OpenFolderState?
     /// 0 → 1 enquanto a pasta abre/fecha (animação de escala a partir do ícone).
     var folderProgress: CGFloat = 0
-    /// Foto do painel da pasta para o efeito gênio (feita ao abrir e ao fechar).
-    var folderSnapshot: CGImage?
     /// A pasta está encolhendo para o ícone: cliques já vão para a grade (não se perdem durante a animação).
     private(set) var isClosingFolder = false
     /// Pasta aberta e não encolhendo (a grade fica desfocada e não rola).
@@ -604,10 +602,11 @@ final class LauncherModel {
 
     // MARK: - Pastas (E3)
 
-    /// Abrir e fechar a pasta usam a mesma duração e curvas espelhadas (entra desacelerando, sai acelerando).
-    static let folderAnimationDuration = 0.42
-    static let folderOpenAnimation = Animation.timingCurve(0.3, 0.0, 0.25, 1.0, duration: folderAnimationDuration)
-    static let folderCloseAnimation = Animation.timingCurve(0.75, 0.0, 0.7, 1.0, duration: folderAnimationDuration)
+    /// Abrir: mola sem rebote (desacelera de forma natural, sem passar do tamanho).
+    /// Fechar: curva suave de mesma duração, encolhendo de volta para o ícone.
+    static let folderAnimationDuration = 0.34
+    static let folderOpenAnimation = Animation.spring(duration: folderAnimationDuration, bounce: 0)
+    static let folderCloseAnimation = Animation.timingCurve(0.4, 0.0, 0.2, 1.0, duration: folderAnimationDuration * 0.85)
 
     func showFolder(_ fid: UUID, origin: CGPoint) {
         guard folder(fid) != nil else { return }
@@ -616,9 +615,8 @@ final class LauncherModel {
         openFolder = OpenFolderState(id: fid, origin: origin, page: 0, highlight: GridPosition(page: 0, slot: 0))
         folderProgress = 0
         syncFolderIcons()
-        // Efeito gênio: o painel sai do ícone da pasta pelo funil; fechar é o mesmo caminho ao contrário.
-        if reduceMotion { folderSnapshot = nil; folderProgress = 1 } else {
-            folderSnapshot = FolderPanelContent.snapshot(model: self)
+        // Zoom suave a partir do ícone da pasta; fechar faz o caminho inverso.
+        if reduceMotion { folderProgress = 1 } else {
             withAnimation(Self.folderOpenAnimation) { folderProgress = 1 }
         }
     }
@@ -629,20 +627,17 @@ final class LauncherModel {
         renaming = nil
         closeFolderTask?.cancel()
         if animated && !reduceMotion {
-            folderSnapshot = FolderPanelContent.snapshot(model: self)   // estado atual (página, nome, apps)
             isClosingFolder = true
             withAnimation(Self.folderCloseAnimation) { folderProgress = 0 }
             closeFolderTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(Int(Self.folderAnimationDuration * 1000) + 10))
                 guard !Task.isCancelled else { return }
                 self?.openFolder = nil
-                self?.folderSnapshot = nil
                 self?.isClosingFolder = false
             }
         } else {
             folderProgress = 0
             openFolder = nil
-            folderSnapshot = nil
             isClosingFolder = false
         }
     }
